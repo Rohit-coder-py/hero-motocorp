@@ -1,0 +1,7 @@
+# Workers static assets with html_handling = "none" serve files at their exact
+# paths, so map the site root "/" to index.html internally (200 rewrite) and
+# keep /index.html as a single 301 redirect to "/".
+# (Netlify ignores the "/" rewrite — it already maps "/" to index.html — and
+# honours the /index.html redirect.)
+/ /index.html 200
+/index.html / 301

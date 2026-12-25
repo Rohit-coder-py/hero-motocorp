@@ -59,8 +59,12 @@ The site works immediately with a blank `.env`:
 ## Project structure
 
 ```
-server.js                  Node HTTP server: static files + APIs + AI proxy + admin inbox
-package.json               scripts only (no dependencies)
+server.js                  Node HTTP server: static files + APIs + AI proxy + admin inbox (local dev / self-host)
+worker.js                  Cloudflare Worker: same /api/* routes + static assets + D1 storage + AI proxy
+wrangler.toml              Cloudflare config (Workers + D1 binding, static assets)
+DEPLOY-CLOUDFLARE.md       step-by-step Cloudflare deploy guide (₹0/month, custom domain, auto-deploy, backups)
+.dev.vars.example          local secrets template for `wrangler dev` (copy to .dev.vars)
+package.json               scripts only (wrangler is a devDependency for deploying)
 .env.example               all environment variables, documented
 public/
   index.html … admin.html  generated pages (committed, ready to host statically)
@@ -80,8 +84,9 @@ tools/
   build-pages.mjs          page generator (layout + page bodies → public/*.html + SEO files)
   lib/layout.mjs, widgets.mjs
   lib/pages/home.mjs, inner.mjs, legal.mjs
-  smoke-test.mjs           end-to-end test suite (spawns its own server + temp data dir)
-data/                      runtime leads storage (git-ignored) — never commit
+  smoke-test.mjs           end-to-end test suite against server.js (spawns its own server + temp data dir)
+  cloudflare-test.mjs      end-to-end test suite against the Worker (spawns wrangler dev --local + temp D1)
+data/                      runtime leads storage for server.js (git-ignored) — never commit
 logo/logo.png              original logo you provided
 ```
 
@@ -216,9 +221,35 @@ LinkedIn/Facebook/Instagram/YouTube handles and a Google Business Profile review
 
 ## Deploying
 
-### Option A — Node host (full features, recommended)
+### Option A — Cloudflare Workers + D1 (full features, **₹0/month**, recommended)
 
-Any host that runs Node 18.17+ with a persistent disk (VPS, Render, Railway, Fly.io, cPanel "Setup Node.js App", etc.):
+The whole site — pages, saved leads, `/admin.html` inbox and the Gemini-powered assistant — runs on Cloudflare's free plan with no credit card:
+
+```powershell
+# one-time: deploy tool (devDependency) + free Cloudflare login
+npm.cmd install
+npx.cmd wrangler login
+
+# create the leads database and paste its database_id into wrangler.toml
+npx.cmd wrangler d1 create hero-motocorp-leads
+
+# deploy
+npx.cmd wrangler deploy
+
+# enable the inbox + Gemini (paste value at the prompt)
+npx.cmd wrangler secret put ADMIN_TOKEN
+npx.cmd wrangler secret put GOOGLE_API_KEY
+```
+
+`worker.js` is the Worker entry point (same `/api/*` routes as `server.js`, leads stored in **D1** instead of `data/leads.json`; table auto-created on first use). Static files in `public/` are served by Workers Static Assets with the CSP/security/cache headers from `public/_headers`; `public/_redirects` keeps `/` → `index.html` and `/index.html` → `/`.
+
+📖 **Full step-by-step guide, custom domain, GitHub auto-deploy, backups and troubleshooting: [`DEPLOY-CLOUDFLARE.md`](DEPLOY-CLOUDFLARE.md).**
+
+Free allowances (plenty for a dealership): 100,000 Worker API requests/day · 100,000 D1 row writes/day + millions of reads · unlimited static asset requests · free HTTPS on `*.workers.dev` and on a custom domain. Attaching a custom domain later is **free**; only buying the domain name itself costs money.
+
+### Option B — Node host (self-hosted / VPS / cPanel, full features)
+
+Any host that runs Node 18.17+ with a persistent disk (VPS, cPanel "Setup Node.js App", etc.):
 
 ```powershell
 npm start          # or: node server.js
@@ -231,7 +262,7 @@ npm start          # or: node server.js
 
 With this option everything works: lead capture into `leads.json`, `/admin.html` inbox, server-side LLM chat proxy, security headers/CSP, gzip + ETag caching, clean URLs (`/models` also serves `models.html`).
 
-### Option B — Static hosting only (Netlify, Vercel, Cloudflare Pages, GitHub Pages, cPanel static)
+### Option C — Static hosting only (Netlify, Vercel, Cloudflare Pages, GitHub Pages, cPanel static)
 
 Publish the `public/` folder as-is. All internal links use `.html` paths, so no rewrites are required.
 
@@ -240,7 +271,7 @@ Publish the `public/` folder as-is. All internal links use `.html` paths, so no 
 - ⚠️ No server inbox (`/admin.html` login needs `/api/admin/leads`), no LLM proxy (chat uses the built-in offline brain), no `leads.json` storage or webhook.
 - Consider deleting `public/admin.html` from a static-only deploy so the inbox login isn't reachable.
 
-To add serverless lead/AI endpoints later, the logic to port is in `server.js` (`/api/leads`, `/api/chat`, `/api/admin/leads`).
+To get full features on a static host, use **Option A** (Cloudflare Workers) instead.
 
 ---
 
@@ -257,10 +288,13 @@ To add serverless lead/AI endpoints later, the logic to port is in `server.js` (
 ## Tests
 
 ```powershell
-npm test
+npm test            # 162 checks against server.js (Node)
+npm run test:cf     # 155 checks against the Cloudflare Worker (wrangler dev --local, temp D1)
 ```
 
 `tools/smoke-test.mjs` spawns its own server on an ephemeral port with a temporary data directory and blank LLM keys (so it never touches `data/leads.json` or uses API credits). It currently runs **162 checks** covering static pages, headers/CSP, clean URLs, 404s, `robots.txt`/`sitemap.xml`/`llms.txt`, `/api/health`, `/api/chat` (offline brain), `/api/leads` validation/honeypot/rate limiting/ID format, persistence, admin auth (401/200/PATCH), webhook behaviour, path-traversal protection and more.
+
+`tools/cloudflare-test.mjs` starts the real Worker runtime locally (`wrangler dev --local`) with a throwaway D1 state directory — no Cloudflare account needed — and runs **155 checks** against the same surface: static pages + `_headers` CSP/cache headers, routing (`/`, `/index.html` redirect, 404 page, `/api/*` 404 JSON, `/admin.html` `noindex`), health, chat, leads validation/honeypot/storage, admin auth/filter/PATCH, and rate limiting.
 
 ---
 

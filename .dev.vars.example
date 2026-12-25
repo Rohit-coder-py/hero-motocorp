@@ -1,0 +1,18 @@
+# Local secrets for `wrangler dev` (Cloudflare Worker emulation).
+# Copy to `.dev.vars` (git-ignored) — production secrets are set with
+# `npx wrangler secret put <NAME>` and never live in a file.
+
+# Required to open /admin.html locally (any long random string):
+ADMIN_TOKEN=local-dev-admin-token-change-me
+
+# Optional — enables the Gemini-powered assistant in local Worker dev:
+# GOOGLE_API_KEY=
+
+# Optional — any OpenAI-compatible provider instead:
+# LLM_API_KEY=
+# LLM_BASE_URL=https://api.openai.com/v1
+# LLM_MODEL=gpt-4o-mini
+# GROQ_API_KEY=
+
+# Optional — new-lead notification webhook:
+# LEAD_WEBHOOK_URL=

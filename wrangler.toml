@@ -1,0 +1,43 @@
+# ═══════════════════════════════════════════════════════════════════
+#  Anand Hero MotoCorp — Cloudflare Worker configuration
+#  Free plan: Workers Free (100k requests/day) + D1 Free (SQLite).
+#  Deploy steps: see DEPLOY-CLOUDFLARE.md
+# ═══════════════════════════════════════════════════════════════════
+name = "hero-motocorp"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+# Serve the static website (public/) straight from Cloudflare's CDN.
+# Requests under /api/* go to worker.js first; everything else is served
+# as a static asset (unlimited, does not count toward the Worker limit).
+[assets]
+directory = "./public"
+binding = "ASSETS"
+not_found_handling = "404-page"
+run_worker_first = ["/api/*"]
+# Internal links, canonical URLs and the sitemap all use explicit *.html paths
+# (so the site also works on plain static hosts). "none" serves those files
+# as-is instead of 307-redirecting /models.html → /models.
+html_handling = "none"
+
+# Leads database (D1 = SQLite). The worker creates the `leads` table on
+# first use, so there is no migration step.
+#
+# ⚠️  BEFORE DEPLOYING: run `npx wrangler d1 create hero-motocorp-leads`
+#     and paste the database_id it prints below (replace the zeros).
+[[d1_databases]]
+binding = "DB"
+database_name = "hero-motocorp-leads"
+database_id = "00000000-0000-0000-0000-000000000000"
+
+# Non-secret variables can go here (secrets are set with `wrangler secret put`):
+# [vars]
+# LLM_MODEL = "gemini-2.5-flash"
+# LEAD_WEBHOOK_URL = "https://example.com/hooks/leads"
+
+# ── Secrets (never put these in this file) ─────────────────────────
+#   npx wrangler secret put ADMIN_TOKEN      (required for /admin.html)
+#   npx wrangler secret put GOOGLE_API_KEY   (optional — enables Gemini AI)
+#   npx wrangler secret put LLM_API_KEY      (optional — any OpenAI-compatible API)
+#   npx wrangler secret put GROQ_API_KEY     (optional — Groq)
+# Without any AI key the assistant uses the built-in offline brain.

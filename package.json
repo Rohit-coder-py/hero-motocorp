@@ -11,6 +11,14 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "build": "node tools/build-pages.mjs",
-    "test": "node tools/smoke-test.mjs"
+    "test": "node tools/smoke-test.mjs",
+    "cf:dev": "wrangler dev",
+    "cf:deploy": "wrangler deploy",
+    "cf:tail": "wrangler tail",
+    "cf:whoami": "wrangler whoami",
+    "test:cf": "node tools/cloudflare-test.mjs"
+  },
+  "devDependencies": {
+    "wrangler": "^4.177.0"
   }
 }
