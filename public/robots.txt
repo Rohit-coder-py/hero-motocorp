@@ -1,0 +1,7 @@
+# Anand Hero MotoCorp — https://www.anandhero.in
+User-agent: *
+Allow: /
+Disallow: /admin.html
+Disallow: /api/
+
+Sitemap: https://www.anandhero.in/sitemap.xml

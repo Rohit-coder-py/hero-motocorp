@@ -1,0 +1,94 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" role="img" aria-label="Illustrated avatar of Ashish's AI assistant">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2a3044"/>
+      <stop offset="0.55" stop-color="#151823"/>
+      <stop offset="1" stop-color="#0a0b0f"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.82" cy="0.12" r="0.75">
+      <stop offset="0" stop-color="#e3142c" stop-opacity="0.62"/>
+      <stop offset="1" stop-color="#e3142c" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="polo" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#31456e"/>
+      <stop offset="1" stop-color="#1d2b47"/>
+    </linearGradient>
+    <linearGradient id="skin" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#d59564"/>
+      <stop offset="1" stop-color="#b87545"/>
+    </linearGradient>
+    <pattern id="dots" width="18" height="18" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.1" fill="#ffffff" fill-opacity="0.07"/>
+    </pattern>
+    <clipPath id="frame">
+      <rect width="240" height="240" rx="120"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#frame)">
+    <rect width="240" height="240" fill="url(#bg)"/>
+    <rect width="240" height="240" fill="url(#dots)"/>
+    <rect width="240" height="240" fill="url(#glow)"/>
+    <circle cx="34" cy="206" r="74" fill="#e3142c" fill-opacity="0.22"/>
+
+    <!-- shoulders / polo shirt -->
+    <path d="M14 244c5-37 32-59 68-67l23 22h30l23-22c36 8 63 30 68 67z" fill="url(#polo)"/>
+    <!-- inner tee -->
+    <path d="M105 177l15 16 15-16 6 67h-42z" fill="#f3efe7"/>
+    <!-- collar -->
+    <path d="M82 177l23 22-15 16-23-27z" fill="#223354"/>
+    <path d="M158 177l-23 22 15 16 23-27z" fill="#223354"/>
+    <path d="M112 201v43M128 201v43" stroke="#16223b" stroke-width="2" stroke-opacity="0.55"/>
+    <!-- subtle red brand pin on the shirt -->
+    <rect x="160" y="214" width="26" height="9" rx="4.5" fill="#e3142c"/>
+    <rect x="165" y="217" width="16" height="3" rx="1.5" fill="#ffffff" fill-opacity="0.85"/>
+
+    <!-- neck -->
+    <path d="M103 148h34v30c0 11-34 11-34 0z" fill="#a8673c"/>
+    <path d="M103 160c10 8 24 8 34 0v10c-10 8-24 8-34 0z" fill="#8f5530" fill-opacity="0.55"/>
+
+    <!-- ears -->
+    <ellipse cx="82" cy="108" rx="8" ry="11" fill="#b57345"/>
+    <ellipse cx="158" cy="108" rx="8" ry="11" fill="#b57345"/>
+
+    <!-- face -->
+    <path d="M120 50c25 0 41 18 41 47 0 31-19 54-41 54s-41-23-41-54c0-29 16-47 41-47z" fill="url(#skin)"/>
+    <!-- soft cheek light -->
+    <ellipse cx="103" cy="119" rx="10" ry="6" fill="#e7aa7b" fill-opacity="0.45"/>
+    <ellipse cx="137" cy="119" rx="10" ry="6" fill="#e7aa7b" fill-opacity="0.45"/>
+
+    <!-- hair -->
+    <path d="M78 102c-4-35 15-56 43-56 28 0 44 19 42 54-6-7-10-15-12-25-11 11-31 15-52 13-4 7-11 11-21 14z" fill="#17120f"/>
+    <path d="M122 50c18 1 32 12 37 30-9-11-22-17-40-17z" fill="#2c2420" fill-opacity="0.85"/>
+
+    <!-- stubble -->
+    <path d="M85 121c3 23 17 40 35 40s32-17 35-40c-1 28-15 49-35 49s-34-21-35-49z" fill="#241710" fill-opacity="0.34"/>
+    <!-- moustache hint -->
+    <path d="M105 129c5-4 25-4 30 0-5-1-25-1-30 0z" fill="#241710" fill-opacity="0.5"/>
+
+    <!-- eyebrows -->
+    <path d="M97 95c5-4 13-4 18-1" stroke="#17120f" stroke-width="4.2" fill="none" stroke-linecap="round"/>
+    <path d="M125 94c5-3 13-3 18 1" stroke="#17120f" stroke-width="4.2" fill="none" stroke-linecap="round"/>
+
+    <!-- eyes -->
+    <ellipse cx="106" cy="106" rx="3.5" ry="4.2" fill="#1b1410"/>
+    <ellipse cx="134" cy="106" rx="3.5" ry="4.2" fill="#1b1410"/>
+    <circle cx="107.2" cy="104.6" r="1.1" fill="#ffffff"/>
+    <circle cx="135.2" cy="104.6" r="1.1" fill="#ffffff"/>
+
+    <!-- nose -->
+    <path d="M120 108c-1 7-2 11-4 15 2 2 5 2 8 1" stroke="#96582f" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+
+    <!-- smile -->
+    <path d="M105 133c5 8 25 8 30 0" stroke="#6f371c" stroke-width="3.6" fill="none" stroke-linecap="round"/>
+    <path d="M111 138c5 3 13 3 18 0" stroke="#ffffff" stroke-width="2" fill="none" stroke-linecap="round" stroke-opacity="0.55"/>
+
+    <!-- headset band & ear cups -->
+    <path d="M78 100c-1-31 17-51 42-51s43 20 42 51" stroke="#0b0c10" stroke-width="8" fill="none" stroke-linecap="round"/>
+    <path d="M78 100c-1-31 17-51 42-51s43 20 42 51" stroke="#e3142c" stroke-width="2.4" fill="none" stroke-linecap="round" transform="translate(0 3)" stroke-opacity="0.9"/>
+    <rect x="69" y="94" width="17" height="30" rx="8.5" fill="#0b0c10"/>
+    <rect x="154" y="94" width="17" height="30" rx="8.5" fill="#0b0c10"/>
+    <rect x="73" y="100" width="9" height="18" rx="4.5" fill="#e3142c"/>
+    <rect x="158" y="100" width="9" height="18" rx="4.5" fill="#e3142c"/>
+  </g>
+</svg>

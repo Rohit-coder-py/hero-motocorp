@@ -1,0 +1,22 @@
+{
+  "name": "Anand Hero MotoCorp — Hero & VIDA, Hansdiha",
+  "short_name": "Anand Hero",
+  "description": "Authorised Hero MotoCorp dealership in Hansdiha (Saraiyahat, Dumka, Jharkhand) — Hero bikes, scooters, VIDA electric scooters, easy finance, exchange and genuine service, personally guided by Ashish Anand.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0c0d11",
+  "theme_color": "#0c0d11",
+  "icons": [
+    {
+      "src": "/assets/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/hero-logo.png",
+      "sizes": "2078x757",
+      "type": "image/png"
+    }
+  ]
+}
