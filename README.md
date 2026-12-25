@@ -17,7 +17,7 @@ No framework, no bundler, **zero npm dependencies**. Everything runs on a single
 | About Ashish | `public/about.html` | Owner story, avatar/photo, trust signals, why buy from Ashish |
 | Contact | `public/contact.html` | WhatsApp/call/email cards, hours, showroom map, service-area list, enquiry form |
 | Privacy / Terms | `public/privacy.html`, `public/terms.html` | Policy pages with placeholders flagged |
-| Leads inbox | `public/admin.html` | Token-protected internal inbox (`noindex`) — view, filter, update status/notes, export CSV |
+| Leads inbox | `public/admin.html` | Token-protected internal inbox (`noindex`) — view, filter, update status/notes, delete with confirmation, export CSV |
 | 404 | `public/404.html` | Friendly not-found page |
 
 Also generated: `robots.txt`, `sitemap.xml`, `llms.txt`, `manifest.webmanifest`, `assets/favicon.svg`.
@@ -45,7 +45,7 @@ npm start                        # -> http://localhost:8787
 # other scripts
 npm run dev                      # auto-restart on server.js changes
 npm run build                    # regenerate the HTML pages + sitemap/robots/llms/manifest
-npm test                         # 162-check end-to-end smoke test (isolated temp data dir, offline AI)
+npm test                         # 169-check end-to-end smoke test (isolated temp data dir, offline AI)
 ```
 
 On first start the server prints the site URL, the leads inbox URL, the active AI provider, and — if `ADMIN_TOKEN` isn't set — a **temporary admin token** (see [Leads inbox](#leads-inbox-adminhtml)).
@@ -160,8 +160,9 @@ Open `http://localhost:8787/admin.html` and paste your `ADMIN_TOKEN`.
   node -e "console.log(require('crypto').randomBytes(24).toString('hex'))"
   ```
   Then `ADMIN_TOKEN=<that value>` in `.env`. Restart the server after changing it.
-- The token is kept only in the browser tab's `sessionStorage` and sent as `Authorization: Bearer <token>` to `GET /api/admin/leads` and `PATCH /api/admin/leads/:id`. Comparison is timing-safe.
-- The inbox shows stats (total / new / in progress / booked / last 7 days), search, status filter, per-lead tap-to-call and WhatsApp buttons (pre-filled with the lead's name and model), status (`New`, `Contacted`, `Quote shared`, `Booked / Won`, `Lost / Not interested`), internal note, and **Export CSV** of the filtered list. It auto-refreshes every 20s while open, immediately on focus/visibility change, and shows the unseen count in the tab title.
+- The token is kept only in the browser tab's `sessionStorage` and sent as `Authorization: Bearer <token>` to `GET /api/admin/leads`, `PATCH /api/admin/leads/:id` and `DELETE /api/admin/leads/:id`. Comparison is timing-safe.
+- The inbox shows stats (total / new / in progress / booked / last 7 days), search, status filter, per-lead tap-to-call and WhatsApp buttons (pre-filled with the lead's name and model), status (`New`, `Contacted`, `Quote shared`, `Booked / Won`, `Lost / Not interested`), internal note, **Delete**, and **Export CSV** of the filtered list. It auto-refreshes every 20s while open, immediately on focus/visibility change, and shows the unseen count in the tab title.
+- **Delete an enquiry:** click **Delete** on a lead → review the inline warning → **Yes, delete** (or **Cancel**). This permanently removes the lead from storage (`DELETE /api/admin/leads/:id`) and updates the list and stats; it cannot be undone.
 - **Browser alerts while the panel is open:** click **Alerts: off → Alerts: on** in the inbox header. A new lead then triggers a short beep, an in-page banner and (if you allow browser notifications) a desktop notification. The preference is remembered in that browser. Works on desktop Chrome/Edge/Firefox; on phones it needs the tab open (and browser permission where supported).
 - **Alerts that reach you when the panel is closed** come from the optional channels above (Telegram / ntfy / email / webhook); configure them as Worker secrets on Cloudflare (see [`DEPLOY-CLOUDFLARE.md`](DEPLOY-CLOUDFLARE.md)) or in `.env` locally.
 - `admin.html` is `noindex, nofollow` and disallowed in `robots.txt`.
@@ -297,14 +298,14 @@ To get full features on a static host, use **Option A** (Cloudflare Workers) ins
 ## Tests
 
 ```powershell
-npm test              # 162 checks against server.js (Node)
+npm test              # 169 checks against server.js (Node)
 npm run test:notify   # 35 unit checks for lib/notify.js (Telegram / ntfy / email / webhook payloads)
-npm run test:cf       # 158 checks against the Cloudflare Worker (wrangler dev --local, temp D1)
+npm run test:cf       # 167 checks against the Cloudflare Worker (wrangler dev --local, temp D1)
 ```
 
-`tools/smoke-test.mjs` spawns its own server on an ephemeral port with a temporary data directory and blank LLM keys (so it never touches `data/leads.json` or uses API credits). It currently runs **162 checks** covering static pages, headers/CSP, clean URLs, 404s, `robots.txt`/`sitemap.xml`/`llms.txt`, `/api/health`, `/api/chat` (offline brain), `/api/leads` validation/honeypot/rate limiting/ID format, persistence, admin auth (401/200/PATCH), webhook behaviour, path-traversal protection and more.
+`tools/smoke-test.mjs` spawns its own server on an ephemeral port with a temporary data directory and blank LLM keys (so it never touches `data/leads.json` or uses API credits). It currently runs **169 checks** covering static pages, headers/CSP, clean URLs, 404s, `robots.txt`/`sitemap.xml`/`llms.txt`, `/api/health`, `/api/chat` (offline brain), `/api/leads` validation/honeypot/rate limiting/ID format, persistence, admin auth (401/200/PATCH/DELETE + confirmation of removal and updated stats), webhook behaviour, path-traversal protection and more.
 
-`tools/cloudflare-test.mjs` starts the real Worker runtime locally (`wrangler dev --local`) with a throwaway D1 state directory — no Cloudflare account needed — and runs **158 checks** against the same surface: static pages + `_headers` CSP/cache headers, routing (`/`, `/index.html` redirect, 404 page, `/api/*` 404 JSON, `/admin.html` `noindex`), health (incl. notification channels), chat, leads validation/honeypot/storage, admin auth/filter/PATCH, and rate limiting.
+`tools/cloudflare-test.mjs` starts the real Worker runtime locally (`wrangler dev --local`) with a throwaway D1 state directory — no Cloudflare account needed — and runs **167 checks** against the same surface: static pages + `_headers` CSP/cache headers, routing (`/`, `/index.html` redirect, 404 page, `/api/*` 404 JSON, `/admin.html` `noindex`), health (incl. notification channels), chat, leads validation/honeypot/storage, admin auth/filter/PATCH/DELETE, frontend delete wiring, and rate limiting.
 
 `tools/notify-test.mjs` stubs `fetch` and runs **35 checks** on `lib/notify.js`: message formatting (IST time, WhatsApp reply link), channel detection and exact payloads/headers for the generic webhook, Telegram, ntfy and Resend email, plus failure isolation (one failing channel never blocks the others).
 

@@ -220,7 +220,7 @@ const pages = [
       includeShell: false,
       schema: false,
       bodyClass: "admin-body",
-      extraCss: ["/css/admin.css"],
+      extraCss: ["/css/admin.css?v=20261225"],
       body: adminBody(),
     }),
   },

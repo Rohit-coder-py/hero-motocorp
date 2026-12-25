@@ -202,5 +202,5 @@ export function adminBody() {
   </section>
 </main>
 <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
-<script type="module" src="/js/admin.js"></script>`;
+<script type="module" src="/js/admin.js?v=20261225"></script>`;
 }

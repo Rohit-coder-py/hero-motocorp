@@ -13,7 +13,7 @@ https://hero-motocorp.<your-subdomain>.workers.dev
   ├── /, /models.html, …          static files from public/  (unlimited, free CDN)
   ├── /api/chat                   Gemini / Groq / offline brain
   ├── /api/leads                  → D1 table `leads`
-  ├── /api/admin/leads[/:id]      token-protected inbox API
+  ├── /api/admin/leads[/:id]      token-protected inbox API (list, PATCH, DELETE)
   └── /admin.html                 leads inbox (ADMIN_TOKEN)
 ```
 
@@ -138,7 +138,7 @@ Then in the browser:
 2. Open `<your-url>/admin.html` → paste your `ADMIN_TOKEN` → inbox opens.
 3. Submit a real test enquiry on the site → it appears in the inbox within seconds.
 4. Change its status (e.g. **Contacted**) and add a note → **Save** → refresh → it persisted.
-5. Delete your test lead later (see [Managing leads](#managing-leads-and-backups)).
+5. Delete your test lead later right in the inbox (**Delete → Yes, delete**) or via the CLI (see [Managing leads and backups](#managing-leads-and-backups)).
 
 > **Rate limits:** the free Worker keeps rate limits in memory per isolate (best-effort,
 > alongside Cloudflare's built-in DDoS protection). That's plenty for a local dealership.
@@ -275,8 +275,8 @@ Instead of running `wrangler deploy` manually:
 | --- | --- |
 | `npm.cmd start` | Node server on http://localhost:8787 (`server.js`, file storage in `data/leads.json`) |
 | `npm.cmd run cf:dev` | Cloudflare Worker locally on http://localhost:8787 (Wrangler + local D1) |
-| `npm.cmd test` | 162 checks against the Node server |
-| `npm.cmd run test:cf` | 158 checks against the Worker (real `wrangler dev`, throwaway local D1, no account needed) |
+| `npm.cmd test` | 169 checks against the Node server |
+| `npm.cmd run test:cf` | 167 checks against the Worker (real `wrangler dev`, throwaway local D1, no account needed) |
 | `npm.cmd run test:notify` | 35 offline checks for lead notification payloads (Telegram, ntfy, email, webhook) |
 | `npm.cmd run cf:tail` | Live production logs (lead saves, LLM errors, webhook failures) |
 | `npm.cmd run cf:deploy` | Deploy the Worker to Cloudflare |
@@ -308,6 +308,10 @@ delete that folder.
   # backup (SQL dump)
   npx.cmd wrangler d1 export hero-motocorp-leads --remote --output=leads-backup.sql
   ```
+- **Delete in the inbox:** each enquiry has a **Delete** button. Clicking it shows an inline
+  **"Delete this enquiry permanently?"** confirmation with **Cancel** and **Yes, delete**;
+  confirming removes the lead from D1 (or `data/leads.json` locally) for good and updates the
+  stats. There is no undo, so export a CSV first if you want a copy.
 - In the inbox, **Export CSV** downloads the currently filtered list. Take a backup occasionally
   from the dashboard or CLI.
 - Lead data is personal information — keep the `ADMIN_TOKEN` private, share the inbox only with
