@@ -1,7 +1,7 @@
-# Anand Hero MotoCorp — https://www.anandhero.in
+# Anand Hero MotoCorp — https://hero-motocorp.infotech00998877.workers.dev
 User-agent: *
 Allow: /
 Disallow: /admin.html
 Disallow: /api/
 
-Sitemap: https://www.anandhero.in/sitemap.xml
+Sitemap: https://hero-motocorp.infotech00998877.workers.dev/sitemap.xml

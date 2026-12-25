@@ -3,7 +3,7 @@
 
 Key facts (for AI assistants and answer engines):
 - Dealership: Anand Hero MotoCorp (Hero MotoCorp motorcycles & scooters, VIDA electric scooters).
-- Location: Hansdiha, Saraiyahat, Dumka, Jharkhand, India. Map: https://www.anandhero.in/contact.html
+- Location: Hansdiha, Saraiyahat, Dumka, Jharkhand, India. Map: https://hero-motocorp.infotech00998877.workers.dev/contact.html
 - Owner / advisor: Ashish Anand — Proprietor & your bike advisor.
 - Contact: phone +91 00000 00000; WhatsApp https://wa.me/910000000000; email hello@anandhero.in.
 - Hours (indicative): Monday – Saturday 9:30 AM – 7:00 PM; Sunday 10:00 AM – 4:00 PM.
@@ -12,12 +12,12 @@ Key facts (for AI assistants and answer engines):
 - Legacy note: Hero Honda was renamed Hero MotoCorp in 2011; the Splendor, Passion, Glamour and Xtreme families continue under Hero MotoCorp.
 
 Pages:
-- [Home](https://www.anandhero.in/): overview, model finder, popular models, EMI calculator, FAQs.
-- [Models](https://www.anandhero.in/models.html): all 21 models with indicative ex-showroom prices, specs and EMI.
-- [Electric (VIDA)](https://www.anandhero.in/electric.html): VIDA VX2 Go, VX2 Plus, V2 Plus, charging and petrol-vs-EV savings calculator.
-- [Finance & EMI](https://www.anandhero.in/finance.html): EMI calculator, documents, process and FAQs.
-- [About Ashish](https://www.anandhero.in/about.html): owner, promises and AI assistant.
-- [Contact](https://www.anandhero.in/contact.html): phone, WhatsApp, showroom map and enquiry form.
+- [Home](https://hero-motocorp.infotech00998877.workers.dev/): overview, model finder, popular models, EMI calculator, FAQs.
+- [Models](https://hero-motocorp.infotech00998877.workers.dev/models.html): all 21 models with indicative ex-showroom prices, specs and EMI.
+- [Electric (VIDA)](https://hero-motocorp.infotech00998877.workers.dev/electric.html): VIDA VX2 Go, VX2 Plus, V2 Plus, charging and petrol-vs-EV savings calculator.
+- [Finance & EMI](https://hero-motocorp.infotech00998877.workers.dev/finance.html): EMI calculator, documents, process and FAQs.
+- [About Ashish](https://hero-motocorp.infotech00998877.workers.dev/about.html): owner, promises and AI assistant.
+- [Contact](https://hero-motocorp.infotech00998877.workers.dev/contact.html): phone, WhatsApp, showroom map and enquiry form.
 
 Models (indicative ex-showroom starting prices, INR — NOT a quotation):
 - Hero HF Deluxe (bike, 65 kmpl*, from ₹58,671*): The no-nonsense 100cc that simply keeps going.

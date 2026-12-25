@@ -173,6 +173,7 @@ try {
     const r6 = await api("/admin.html");
     check(r6.status === 200 && r6.raw.includes("noindex"), "/admin.html → 200 & noindex");
     check((r6.headers.get("x-robots-tag") || "").includes("noindex"), "/admin.html sends X-Robots-Tag: noindex");
+    check(r6.raw.includes('id="adminAlerts"'), "/admin.html has the alerts toggle");
     const r7 = await api("/css/base.css");
     check(r7.status === 200 && (r7.headers.get("content-type") || "").includes("text/css"), "CSS asset served with text/css");
     check((r7.headers.get("cache-control") || "").includes("max-age=3600"), "CSS asset has cache header from _headers");
@@ -204,6 +205,7 @@ try {
     check(h.data?.storage?.driver === "d1" && h.data?.storage?.bound === true, "D1 binding reported");
     check(h.data?.admin?.configured === true, "ADMIN_TOKEN configured");
     check(typeof h.data?.llm?.provider === "string" && typeof h.data?.llm?.enabled === "boolean", "llm provider reported");
+    check(Array.isArray(h.data?.notifications?.channels), "notification channels reported");
     check(h.headers.get("cache-control") === "no-store", "API response is no-store");
     const head = await api("/api/health", { method: "HEAD" });
     check(head.status === 200, "HEAD /api/health → 200");
@@ -319,8 +321,27 @@ try {
     check(missing.status === 404, "PATCH unknown lead → 404");
     const patchNoAuth = await api(`/api/admin/leads/${leadId}`, { method: "PATCH", body: { status: "lost" } });
     check(patchNoAuth.status === 401, "PATCH without token → 401");
+    const delNoAuth = await api(`/api/admin/leads/${leadId}`, { method: "DELETE" });
+    check(delNoAuth.status === 401, "DELETE without token → 401");
+    const delMissing = await api("/api/admin/leads/LD-000000-0000", { method: "DELETE", token: TOKEN });
+    check(delMissing.status === 404, "DELETE unknown lead → 404");
+    const putLead = await api(`/api/admin/leads/${leadId}`, { method: "PUT", token: TOKEN, body: { status: "lost" } });
+    check(
+      putLead.status === 405 && (putLead.headers.get("allow") || "").includes("PATCH") && (putLead.headers.get("allow") || "").includes("DELETE"),
+      "PUT on lead → 405 + Allow: PATCH, DELETE"
+    );
     const del = await api(`/api/admin/leads/${leadId}`, { method: "DELETE", token: TOKEN });
-    check(del.status === 405, "DELETE on lead → 405");
+    check(del.status === 200 && del.data?.ok === true && del.data?.id === leadId, "DELETE lead → 200 + id");
+    const delAgain = await api(`/api/admin/leads/${leadId}`, { method: "DELETE", token: TOKEN });
+    check(delAgain.status === 404, "DELETE already-deleted lead → 404");
+    const afterDelete = await api("/api/admin/leads", { token: TOKEN });
+    check(afterDelete.status === 200 && afterDelete.data?.total === 1 && afterDelete.data?.count === 1, "List total drops to 1 after DELETE", `total=${afterDelete.data?.total} count=${afterDelete.data?.count}`);
+    check(!(afterDelete.data?.leads || []).some((l) => l.id === leadId), "Deleted lead no longer returned");
+    check(
+      afterDelete.data?.stats?.total === 1 && afterDelete.data?.stats?.byStatus?.new === 1 && afterDelete.data?.stats?.byStatus?.won === 0,
+      "Stats update after DELETE",
+      JSON.stringify(afterDelete.data?.stats)
+    );
     const postList = await api("/api/admin/leads", { method: "POST", token: TOKEN });
     check(postList.status === 405, "POST on admin list → 405");
   }
@@ -344,6 +365,9 @@ try {
   {
     const adminJs = await api("/js/admin.js");
     check(adminJs.raw.includes("/api/admin/leads"), "admin.js calls /api/admin/leads");
+    check(adminJs.raw.includes("toggleAlerts") && adminJs.raw.includes("new Notification"), "admin.js has new-lead browser alerts");
+    check(adminJs.raw.includes("deleteLead") && adminJs.raw.includes('method: "DELETE"'), "admin.js has delete enquiry wiring");
+    check(adminJs.raw.includes("data-confirm-delete") && adminJs.raw.includes("data-cancel-delete"), "admin.js has inline delete confirmation");
     const chatJs = await api("/js/chat.js");
     check(chatJs.raw.includes("/api/chat"), "chat.js calls /api/chat");
     const uiJs = await api("/js/ui.js");

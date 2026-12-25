@@ -24,7 +24,33 @@ const INTENT_LABELS = {
   enquiry: "General enquiry",
 };
 
-const state = { token: "", leads: [], search: "", status: "all", loading: false, loadedAt: null };
+const ALERTS_KEY = "ah_admin_alerts";
+
+function storedAlertsPref() {
+  try {
+    return localStorage.getItem(ALERTS_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+const state = {
+  token: "",
+  leads: [],
+  search: "",
+  status: "all",
+  loading: false,
+  loadedAt: null,
+  knownIds: null, // Set of lead ids seen so far (null until the first load completes)
+  unseen: 0,
+  alerts: storedAlertsPref(),
+  pendingDeleteId: "",
+  deletingId: "",
+};
+let baseTitle = "";
+
+const TRASH_ICON =
+  '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6"/></svg>';
 
 /* ───────────── helpers ───────────── */
 
@@ -49,7 +75,7 @@ function fmtDate(iso) {
 }
 
 let toastTimer = null;
-function flash(message, type = "ok") {
+function flash(message, type = "ok", ms = 3200) {
   let el = $("#adminFlash");
   if (!el) return;
   el.textContent = message;
@@ -58,7 +84,139 @@ function flash(message, type = "ok") {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => {
     el.hidden = true;
-  }, 3200);
+  }, ms);
+}
+
+/* ───────────── new-lead alerts (beep + desktop notification) ───────────── */
+
+let audioCtx = null;
+
+function unlockAudio() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    if (!audioCtx) audioCtx = new Ctx();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+  } catch {
+    /* audio unsupported — alerts still work without sound */
+  }
+}
+
+function beep() {
+  try {
+    unlockAudio();
+    if (!audioCtx) return;
+    const now = audioCtx.currentTime;
+    [880, 1174.66].forEach((freq, i) => {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      const t = now + i * 0.19;
+      osc.type = "sine";
+      osc.frequency.value = freq;
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.exponentialRampToValueAtTime(0.22, t + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.17);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(t);
+      osc.stop(t + 0.18);
+    });
+  } catch {
+    /* ignore */
+  }
+}
+
+function updateAlertsButton() {
+  const btn = $("#adminAlerts");
+  const label = $("#adminAlertsLabel");
+  if (label) label.textContent = state.alerts ? "Alerts: on" : "Alerts: off";
+  if (btn) {
+    btn.setAttribute("aria-pressed", state.alerts ? "true" : "false");
+    btn.title = state.alerts
+      ? "New-lead alerts are ON for this tab (beep + desktop notification)"
+      : "Turn on a beep + desktop notification when a new lead arrives while this tab is open";
+  }
+}
+
+function clearUnseen() {
+  state.unseen = 0;
+  if (baseTitle) document.title = baseTitle;
+}
+
+function announceNewLeads(fresh) {
+  const first = fresh[0];
+  const who = fresh.length === 1 ? `${first.name}${first.model ? " — " + modelName(first.model) : ""}` : `${fresh.length} new leads`;
+  const intent = fresh.length === 1 && INTENT_LABELS[first.intent] ? ` · ${INTENT_LABELS[first.intent]}` : "";
+  flash(`🔔 New lead: ${who}${intent}`, "ok", 8000);
+
+  if (document.hidden) {
+    state.unseen += fresh.length;
+    document.title = `(${state.unseen}) ${baseTitle}`;
+  }
+  if (!state.alerts) return;
+
+  beep();
+  if (!("Notification" in window) || Notification.permission !== "granted") return;
+  try {
+    const title = fresh.length === 1 ? `New lead — ${first.name}` : `${fresh.length} new leads on the website`;
+    const body = fresh
+      .slice(0, 3)
+      .map((l) => [l.name, modelName(l.model), INTENT_LABELS[l.intent], l.phone].filter(Boolean).join(" • "))
+      .join("\n");
+    const n = new Notification(title, { body, tag: "anand-hero-lead-" + first.id });
+    n.onclick = () => {
+      try {
+        window.focus();
+        n.close();
+      } catch {
+        /* ignore */
+      }
+    };
+  } catch {
+    /* some mobile browsers need a service worker — the beep + banner still show */
+  }
+}
+
+async function toggleAlerts() {
+  unlockAudio();
+  if (state.alerts) {
+    state.alerts = false;
+    try {
+      localStorage.setItem(ALERTS_KEY, "0");
+    } catch {
+      /* ignore */
+    }
+    updateAlertsButton();
+    flash("New-lead alerts turned off.", "ok");
+    return;
+  }
+  state.alerts = true;
+  try {
+    localStorage.setItem(ALERTS_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+  let note = "Alerts on — this tab will beep and show a desktop notification when a new lead arrives. Keep it open to get alerts.";
+  if ("Notification" in window) {
+    if (Notification.permission === "default") {
+      try {
+        const perm = await Notification.requestPermission();
+        note =
+          perm === "granted"
+            ? "Alerts on — you'll get a beep + desktop notification for each new lead while this tab is open."
+            : "Alerts on in this tab (beep + banner). Allow notifications for this site in browser settings to also get desktop pop-ups.";
+      } catch {
+        /* ignore */
+      }
+    } else if (Notification.permission === "denied") {
+      note = "Alerts on in this tab (beep + banner). Desktop notifications are blocked for this site — allow them in browser settings to get pop-ups too.";
+    }
+  } else {
+    note = "Alerts on in this tab (beep + banner). This browser doesn't support desktop notifications.";
+  }
+  updateAlertsButton();
+  flash(note, "ok", 6500);
+  beep();
 }
 
 async function api(path, options = {}) {
@@ -149,6 +307,8 @@ function renderList() {
       const model = modelName(l.model);
       const status = STATUSES.some(([k]) => k === l.status) ? l.status : "new";
       const page = [l.source, l.page].filter(Boolean).join(" • ");
+      const confirming = state.pendingDeleteId === l.id;
+      const deleting = state.deletingId === l.id;
       return `<article class="alead" data-id="${esc(l.id)}">
         <div class="alead-top">
           <div>
@@ -174,7 +334,23 @@ function renderList() {
             <input type="text" data-note maxlength="300" placeholder="e.g. Called, coming tomorrow at 11 AM" value="${esc(l.notes || "")}">
           </label>
           <button class="abtn abtn-save" type="button" data-save>Save</button>
+          ${
+            confirming
+              ? ""
+              : `<button class="abtn abtn-delete" type="button" data-delete aria-label="Delete enquiry from ${esc(l.name)}" title="Delete this enquiry permanently">${TRASH_ICON}<span>Delete</span></button>`
+          }
         </div>
+        ${
+          confirming
+            ? `<div class="alead-confirm" role="alertdialog" aria-label="Confirm delete">
+                <p><strong>Delete this enquiry permanently?</strong> This removes ${esc(l.name)}${l.phone ? ` (${esc(l.phone)})` : ""} and can&rsquo;t be undone.</p>
+                <div class="alead-confirm-btns">
+                  <button class="abtn abtn-ghost" type="button" data-cancel-delete${deleting ? " disabled" : ""}>Cancel</button>
+                  <button class="abtn abtn-danger" type="button" data-confirm-delete${deleting ? " disabled" : ""}>${deleting ? "Deleting…" : "Yes, delete"}</button>
+                </div>
+              </div>`
+            : ""
+        }
       </article>`;
     })
     .join("");
@@ -183,25 +359,38 @@ function renderList() {
 /* ───────────── actions ───────────── */
 
 async function load({ silent = false } = {}) {
-  if (!state.token) return;
+  if (!state.token || state.loading) return;
+  state.loading = true;
   if (!silent) {
     const host = $("#adminList");
     if (host && !state.leads.length) host.innerHTML = `<p class="admin-loading">Loading leads…</p>`;
   }
   try {
     const data = await api("/api/admin/leads");
-    state.leads = Array.isArray(data.leads) ? data.leads : [];
+    const leads = Array.isArray(data.leads) ? data.leads : [];
+    const fresh = [];
+    if (state.knownIds) {
+      for (const l of leads) if (!state.knownIds.has(l.id)) fresh.push(l);
+    } else {
+      state.knownIds = new Set();
+    }
+    for (const l of leads) state.knownIds.add(l.id);
+    state.leads = leads;
+    if (state.pendingDeleteId && !leads.some((l) => l.id === state.pendingDeleteId)) state.pendingDeleteId = "";
     state.loadedAt = new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit", hour12: true });
     renderStats();
     renderList();
     showApp(true);
+    if (fresh.length) announceNewLeads(fresh);
   } catch (err) {
     if (err.status === 401) {
       showApp(false);
-      showLoginError("That token didn't work. Check ADMIN_TOKEN in your .env file.");
+      showLoginError("That token didn't work. On the live Cloudflare site use the ADMIN_TOKEN Worker secret; locally use ADMIN_TOKEN from .env.");
     } else if (!silent) {
       flash(err.message || "Couldn't load leads.", "error");
     }
+  } finally {
+    state.loading = false;
   }
 }
 
@@ -231,6 +420,69 @@ async function saveLead(article) {
       btn.disabled = false;
       btn.textContent = "Save";
     }
+  }
+}
+
+function askDelete(article) {
+  if (!article || state.deletingId) return;
+  state.pendingDeleteId = article.dataset.id || "";
+  renderList();
+  $("[data-cancel-delete]")?.focus();
+}
+
+function cancelDelete() {
+  if (state.deletingId) return;
+  const id = state.pendingDeleteId;
+  state.pendingDeleteId = "";
+  renderList();
+  $$(".alead")
+    .find((a) => a.dataset.id === id)
+    ?.querySelector("[data-delete]")
+    ?.focus();
+}
+
+async function deleteLead(article) {
+  const id = article?.dataset.id;
+  if (!id || state.deletingId) return;
+  const lead = state.leads.find((l) => l.id === id);
+  state.deletingId = id;
+  const confirmBtn = article.querySelector("[data-confirm-delete]");
+  const cancelBtn = article.querySelector("[data-cancel-delete]");
+  if (confirmBtn) {
+    confirmBtn.disabled = true;
+    confirmBtn.textContent = "Deleting…";
+  }
+  if (cancelBtn) cancelBtn.disabled = true;
+  try {
+    await api(`/api/admin/leads/${encodeURIComponent(id)}`, { method: "DELETE" });
+    state.leads = state.leads.filter((l) => l.id !== id);
+    state.knownIds?.delete(id);
+    if (state.pendingDeleteId === id) state.pendingDeleteId = "";
+    renderStats();
+    renderList();
+    flash(`Enquiry from ${lead?.name || id} deleted.`, "ok");
+  } catch (err) {
+    if (err.status === 401) {
+      state.pendingDeleteId = "";
+      showApp(false);
+      showLoginError("Session expired. Please enter the admin token again.");
+    } else if (err.status === 404) {
+      state.leads = state.leads.filter((l) => l.id !== id);
+      state.knownIds?.delete(id);
+      if (state.pendingDeleteId === id) state.pendingDeleteId = "";
+      renderStats();
+      renderList();
+      flash("That enquiry was already deleted.", "ok");
+    } else {
+      flash(err.message || "Couldn't delete that enquiry.", "error");
+      if (confirmBtn) {
+        confirmBtn.disabled = false;
+        confirmBtn.textContent = "Yes, delete";
+      }
+      if (cancelBtn) cancelBtn.disabled = false;
+    }
+  } finally {
+    state.deletingId = "";
   }
 }
 
@@ -268,6 +520,8 @@ function showLoginError(msg) {
 function init() {
   const loginForm = $("#adminLoginForm");
   if (!loginForm) return;
+  baseTitle = document.title || "Leads inbox";
+  updateAlertsButton();
 
   loginForm.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -279,6 +533,7 @@ function init() {
       return;
     }
     state.token = token;
+    unlockAudio();
     const btn = loginForm.querySelector('button[type="submit"]');
     btn.disabled = true;
     btn.textContent = "Checking…";
@@ -289,7 +544,7 @@ function init() {
       await load();
     } catch (err) {
       state.token = "";
-      if (err.status === 401) showLoginError("That token didn't work. Check ADMIN_TOKEN in your .env file (and restart the server after changing it).");
+      if (err.status === 401) showLoginError("That token didn't work. On the live Cloudflare site use the ADMIN_TOKEN Worker secret. Locally, use ADMIN_TOKEN from .env and restart the server after changing it.");
       else showLoginError(err.message || "Couldn't reach the server.");
     } finally {
       btn.disabled = false;
@@ -301,30 +556,51 @@ function init() {
     sessionStorage.removeItem(TOKEN_KEY);
     state.token = "";
     state.leads = [];
+    state.knownIds = null;
+    state.pendingDeleteId = "";
+    state.deletingId = "";
+    clearUnseen();
     const input = $("#adminToken");
     if (input) input.value = "";
     showApp(false);
     showLoginError("");
   });
 
+  $("#adminAlerts")?.addEventListener("click", toggleAlerts);
   $("#adminRefresh")?.addEventListener("click", () => load());
   $("#adminExport")?.addEventListener("click", exportCsv);
 
   const search = $("#adminSearch");
   search?.addEventListener("input", () => {
     state.search = search.value;
+    state.pendingDeleteId = "";
     renderList();
   });
   const statusSel = $("#adminStatus");
   statusSel?.addEventListener("change", () => {
     state.status = statusSel.value;
+    state.pendingDeleteId = "";
     renderList();
   });
 
   // row actions (event delegation)
   $("#adminList")?.addEventListener("click", (e) => {
-    const btn = e.target.closest("[data-save]");
-    if (btn) saveLead(btn.closest(".alead"));
+    const saveBtn = e.target.closest("[data-save]");
+    if (saveBtn) {
+      saveLead(saveBtn.closest(".alead"));
+      return;
+    }
+    const deleteBtn = e.target.closest("[data-delete]");
+    if (deleteBtn) {
+      askDelete(deleteBtn.closest(".alead"));
+      return;
+    }
+    if (e.target.closest("[data-cancel-delete]")) {
+      cancelDelete();
+      return;
+    }
+    const confirmBtn = e.target.closest("[data-confirm-delete]");
+    if (confirmBtn) deleteLead(confirmBtn.closest(".alead"));
   });
 
   // restore session
@@ -336,10 +612,20 @@ function init() {
     showApp(false);
   }
 
-  // gentle auto-refresh while the tab is visible
+  // auto-refresh while the tab is visible (20s) + immediate refresh on focus
   setInterval(() => {
     if (state.token && document.visibilityState === "visible" && !document.hidden) load({ silent: true });
-  }, 60000);
+  }, 20000);
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) return;
+    clearUnseen();
+    if (state.token) load({ silent: true });
+  });
+  window.addEventListener("focus", () => {
+    clearUnseen();
+    if (state.token) load({ silent: true });
+  });
 }
 
 if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);

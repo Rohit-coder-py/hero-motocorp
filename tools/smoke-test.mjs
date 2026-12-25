@@ -383,8 +383,40 @@ try {
     check(data.stats.byStatus.contacted === 1 && data.stats.byStatus.new === 1, "stats update after PATCH");
   }
   {
+    const res = await fetch(`${base}/api/admin/leads/${firstId}`, { method: "DELETE" });
+    check(res.status === 401, "DELETE without token → 401");
+  }
+  {
+    const res = await fetch(`${base}/api/admin/leads/${firstId}`, {
+      method: "PUT",
+      headers: { Authorization: "Bearer " + TOKEN, "Content-Type": "application/json" },
+      body: JSON.stringify({ status: "won" }),
+    });
+    const allow = res.headers.get("allow") || "";
+    check(res.status === 405 && allow.includes("PATCH") && allow.includes("DELETE"), "PUT lead → 405 with Allow: PATCH, DELETE");
+  }
+  {
+    const res = await fetch(`${base}/api/admin/leads/LD-000000-XXXX`, { method: "DELETE", headers: { Authorization: "Bearer " + TOKEN } });
+    check(res.status === 404, "DELETE unknown lead → 404");
+  }
+  {
     const res = await fetch(`${base}/api/admin/leads/${firstId}`, { method: "DELETE", headers: { Authorization: "Bearer " + TOKEN } });
-    check(res.status === 405, "DELETE lead → 405");
+    const data = await res.json();
+    check(res.status === 200 && data.ok === true && data.id === firstId, "DELETE lead → 200");
+  }
+  {
+    const res = await fetch(`${base}/api/admin/leads/${firstId}`, { method: "DELETE", headers: { Authorization: "Bearer " + TOKEN } });
+    check(res.status === 404, "DELETE already-deleted lead → 404");
+  }
+  {
+    const stored = JSON.parse(await readFile(path.join(dataDir, "leads.json"), "utf8"));
+    check(stored.length === 1 && !stored.some((l) => l.id === firstId), "Deleted lead removed from leads.json");
+  }
+  {
+    const res = await fetch(base + "/api/admin/leads", { headers: { Authorization: "Bearer " + TOKEN } });
+    const data = await res.json();
+    check(data.total === 1 && data.count === 1 && data.leads?.length === 1 && data.leads[0].id !== firstId, "admin list returns 1 lead after DELETE");
+    check(data.stats?.total === 1 && data.stats?.byStatus?.new === 1 && data.stats?.byStatus?.contacted === 0, "stats update after DELETE", JSON.stringify(data.stats));
   }
 
   /* ── 7. rate limit (leads: 10 / 10 min) ── */

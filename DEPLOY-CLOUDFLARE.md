@@ -145,6 +145,86 @@ Then in the browser:
 
 ---
 
+## New-lead notifications (free)
+
+You get alerted when a new enquiry/booking arrives, in two independent ways:
+
+### 1. Alerts in the admin panel (works right now, no setup)
+
+Open `/admin.html` → log in → click **Alerts: off** in the header (it turns into **Alerts: on**).
+Allow browser notifications when asked. While the inbox tab is open:
+
+- It checks for new leads **every 20 seconds** and immediately when you switch back to the tab.
+- On a new lead you get a **beep**, an **in-page banner**, a **desktop notification** (if allowed) and a count in the tab title when the tab is in the background.
+- The setting is saved per browser, so it stays on next time.
+
+This only fires while the tab is open. To get alerts when the panel is closed, set up a channel below.
+
+### 2. Phone / email alerts (arrive even when the panel is closed)
+
+Set any combination of these Worker secrets — each channel works on its own. When a lead is
+saved, the Worker sends the alert in the background (8s timeout; a failed alert never blocks
+the visitor's form). Lead details sent are: name, phone, looking-for (intent + model),
+message, source, lead ID, time (IST) and a one-tap WhatsApp reply link.
+
+**Telegram bot — recommended: free, instant push on phone + desktop**
+
+1. Install Telegram and message **@BotFather** → send `/newbot` → give it a name (e.g. `Anand Hero Leads Bot`).
+2. BotFather replies with a **token** like `123456789:AAH...`. Copy it.
+3. Set the token on the Worker:
+   ```powershell
+   npx.cmd wrangler secret put TELEGRAM_BOT_TOKEN
+   ```
+   Paste the token, press **Enter**.
+4. Open your new bot in Telegram and send it any message (e.g. `hi`) — a bot can't message you first.
+5. Find your numeric **chat id**: open `https://api.telegram.org/bot<TOKEN>/getUpdates` in a browser
+   and look for `"chat":{"id":123456789,...}` (or message **@userinfobot** to get your ID).
+6. Save it:
+   ```powershell
+   npx.cmd wrangler secret put TELEGRAM_CHAT_ID
+   ```
+   Paste the number and press **Enter**. For a group chat, add the bot to the group and use the
+   negative group id (e.g. `-1001234567890`); you can set several ids separated by commas.
+
+**Email via Resend — free tier (100 emails/day)**
+
+1. Sign up free at <https://resend.com> and create an **API key** (API Keys → Create API Key).
+2. ```powershell
+   npx.cmd wrangler secret put RESEND_API_KEY      # paste the API key
+   npx.cmd wrangler secret put NOTIFY_EMAIL        # where alerts go (use your Resend signup email)
+   ```
+3. Until you verify your own domain in Resend, mail is sent from `onboarding@resend.dev` and
+   can only go to your Resend account email — which is perfect for alerts. Later, verify a
+   domain and optionally set `NOTIFY_FROM` (e.g. `Anand Hero Leads <leads@yourdomain.in>`).
+
+**ntfy — free push app (no account needed)**
+
+1. Install the **ntfy** app (Android / iOS / desktop) from <https://ntfy.sh> and subscribe to a
+   long random topic name (treat the topic like a password — anyone who knows it can read it).
+2. ```powershell
+   npx.cmd wrangler secret put NTFY_TOPIC          # the same topic name
+   ```
+   Optional: `NTFY_URL` (self-hosted server, default `https://ntfy.sh`) and `NTFY_TOKEN`
+   (if you protect the topic).
+
+**Generic webhook** — already supported: `npx.cmd wrangler secret put LEAD_WEBHOOK_URL` (Zapier / Make / n8n / Google Apps Script). POSTs `{ "type": "lead.created", "dealership": "Anand Hero MotoCorp", "lead": { … } }`.
+
+### Check that alerts are active
+
+```powershell
+curl.exe -s https://hero-motocorp.<your-subdomain>.workers.dev/api/health
+```
+
+Look for `"notifications":{"channels":["telegram"]}` (or `email` / `ntfy` / `webhook`; empty list
+means no channel is configured yet). Then submit a test enquiry on the website — the alert
+should arrive within seconds. Delete the test lead afterwards (see
+[Managing leads and backups](#managing-leads-and-backups)).
+
+> Secrets apply immediately — no redeploy needed. If an alert doesn't arrive, run
+> `npx.cmd wrangler tail` while submitting a test lead; failures are logged as `[notify] <channel> failed: …`.
+
+---
+
 ## Custom domain (free to attach)
 
 **Yes — you can add a custom domain later at no extra Cloudflare cost.**
@@ -196,7 +276,8 @@ Instead of running `wrangler deploy` manually:
 | `npm.cmd start` | Node server on http://localhost:8787 (`server.js`, file storage in `data/leads.json`) |
 | `npm.cmd run cf:dev` | Cloudflare Worker locally on http://localhost:8787 (Wrangler + local D1) |
 | `npm.cmd test` | 162 checks against the Node server |
-| `npm.cmd run test:cf` | 155 checks against the Worker (real `wrangler dev`, throwaway local D1, no account needed) |
+| `npm.cmd run test:cf` | 158 checks against the Worker (real `wrangler dev`, throwaway local D1, no account needed) |
+| `npm.cmd run test:notify` | 35 offline checks for lead notification payloads (Telegram, ntfy, email, webhook) |
 | `npm.cmd run cf:tail` | Live production logs (lead saves, LLM errors, webhook failures) |
 | `npm.cmd run cf:deploy` | Deploy the Worker to Cloudflare |
 
@@ -243,6 +324,8 @@ delete that folder.
 | Deploy fails mentioning `database_id` / D1 not found | Complete Step 3 and paste the printed ID into `wrangler.toml` |
 | `/admin.html` says inbox not configured (503) | `npx.cmd wrangler secret put ADMIN_TOKEN`, then deploy again if needed |
 | AI answers but no Gemini personality | `GOOGLE_API_KEY` secret missing/invalid, or Gemini free quota hit — the offline brain takes over automatically; check `npx.cmd run cf:tail` |
+| No phone/email alert on a new lead | Check `GET /api/health` → `notifications.channels`. Re-set the secret name exactly (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `NTFY_TOPIC`, `RESEND_API_KEY` + `NOTIFY_EMAIL`, …). For Telegram, send the bot a message first and use the numeric chat id from `getUpdates`. Run `npx.cmd run cf:tail` while submitting a test lead and look for `[notify]` errors |
+| Admin panel doesn't beep/pop up | Click **Alerts: on** in the inbox header and allow notifications for the site in the browser. The tab must stay open; for alerts when it's closed use Telegram / ntfy / email |
 | Worker name already taken / want another URL | Change `name = "hero-motocorp"` in `wrangler.toml` and redeploy |
 | Changed phone/address/domain but live site is old | Edit `public/site.config.js` → `npm.cmd run build` → `npx.cmd wrangler deploy` |
 | Need to roll back | `npx.cmd wrangler deployments list` then `npx.cmd wrangler rollback [deployment-id]` |

@@ -12,6 +12,7 @@
     "dev": "node --watch server.js",
     "build": "node tools/build-pages.mjs",
     "test": "node tools/smoke-test.mjs",
+    "test:notify": "node tools/notify-test.mjs",
     "cf:dev": "wrangler dev",
     "cf:deploy": "wrangler deploy",
     "cf:tail": "wrangler tail",

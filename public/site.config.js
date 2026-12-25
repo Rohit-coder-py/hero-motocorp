@@ -21,7 +21,8 @@
  */
 const siteConfig = {
   // Public production URL — used for canonical links, sitemap and structured data.
-  url: "https://www.anandhero.in",
+  // Currently the free Cloudflare Workers URL; switch to the custom domain once attached.
+  url: "https://hero-motocorp.infotech00998877.workers.dev",
 
   dealership: {
     name: "Anand Hero MotoCorp",

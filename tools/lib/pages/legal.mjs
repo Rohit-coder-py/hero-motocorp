@@ -159,7 +159,7 @@ export function adminBody() {
   <section class="admin-login" id="adminLogin">
     <span class="admin-kicker">Internal • not indexed</span>
     <h1>Leads inbox</h1>
-    <p>Enter the admin token from your <code>.env</code> file (<code>ADMIN_TOKEN</code>) to view enquiries, test-ride requests and AI-chat bookings. The token is stored only in this browser tab.</p>
+    <p>Enter your admin token to view enquiries, test-ride requests and AI-chat bookings. On the live site it is the <code>ADMIN_TOKEN</code> Worker secret; in local development it is <code>ADMIN_TOKEN</code> from <code>.env</code>. The token is stored only in this browser tab.</p>
     <form id="adminLoginForm" class="admin-login-form" autocomplete="off" novalidate>
       <label class="afield"><span>Admin token</span>
         <input id="adminToken" type="password" name="token" placeholder="Paste ADMIN_TOKEN here" autocomplete="current-password" spellcheck="false" required>
@@ -167,7 +167,7 @@ export function adminBody() {
       <p class="admin-error" id="adminLoginError" role="alert" hidden></p>
       <button class="abtn abtn-primary" type="submit">Open leads inbox</button>
     </form>
-    <p class="admin-hint">${icon("info")}<span>If you haven&rsquo;t set <code>ADMIN_TOKEN</code> in <code>.env</code>, a random token is generated at startup &mdash; check the server console. See <code>README.md</code> for setup.</span></p>
+    <p class="admin-hint">${icon("info")}<span><strong>Live site (Cloudflare):</strong> use the <code>ADMIN_TOKEN</code> Worker secret you set with <code>wrangler secret put ADMIN_TOKEN</code>. <strong>Local server:</strong> use <code>ADMIN_TOKEN</code> from <code>.env</code> &mdash; or, if it isn&rsquo;t set, the random token printed in the server console at startup. See <code>README.md</code> / <code>DEPLOY-CLOUDFLARE.md</code>.</span></p>
   </section>
 
   <section class="admin-app" id="adminApp" hidden>
@@ -177,6 +177,7 @@ export function adminBody() {
         <h1>Leads inbox</h1>
       </div>
       <div class="admin-tools">
+        <button class="abtn abtn-ghost abtn-alerts" id="adminAlerts" type="button" aria-pressed="false" title="Turn on a beep + desktop notification when a new lead arrives while this tab is open">${icon("bell")}<span id="adminAlertsLabel">Alerts: off</span></button>
         <button class="abtn abtn-ghost" id="adminRefresh" type="button">${icon("repeat")}Refresh</button>
         <button class="abtn abtn-ghost" id="adminExport" type="button">${icon("file-text")}Export CSV</button>
         <button class="abtn abtn-ghost" id="adminLogout" type="button">Lock inbox</button>

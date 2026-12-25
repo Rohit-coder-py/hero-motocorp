@@ -63,6 +63,7 @@ server.js                  Node HTTP server: static files + APIs + AI proxy + ad
 worker.js                  Cloudflare Worker: same /api/* routes + static assets + D1 storage + AI proxy
 wrangler.toml              Cloudflare config (Workers + D1 binding, static assets)
 DEPLOY-CLOUDFLARE.md       step-by-step Cloudflare deploy guide (₹0/month, custom domain, auto-deploy, backups)
+lib/notify.js              new-lead alerts (Telegram / ntfy / email / webhook) shared by server.js + worker.js
 .dev.vars.example          local secrets template for `wrangler dev` (copy to .dev.vars)
 package.json               scripts only (wrangler is a devDependency for deploying)
 .env.example               all environment variables, documented
@@ -141,9 +142,12 @@ npm start
 - **Capture:** every form and chat booking posts JSON to `POST /api/leads` with `name`, `phone` (Indian 10-digit, normalised from +91/spaces/dashes), `model`, `intent` (`test-ride`, `ev`, `best-price`, `finance`, `exchange`, `callback`, `enquiry`), `message`, `source`, `page`. A hidden honeypot field (`company`) silently drops bots.
 - **Storage:** `data/leads.json` (override the folder with `DATA_DIR`). Writes are atomic (temp file + rename) and serialised. Lead IDs look like `LD-261225-74FA`. Each lead starts with `status: "new"`, `notes: ""`.
 - **Rate limits:** `/api/leads` 10 requests / 10 min / IP; `/api/chat` 40 / 5 min / IP; admin APIs 120 / min / IP. Set `TRUST_PROXY=1` when running behind Nginx/Caddy/a load balancer so the real client IP is used.
-- **Webhook (optional):** set `LEAD_WEBHOOK_URL` and each new lead is POSTed as
-  `{ "type": "lead.created", "dealership": "Anand Hero MotoCorp", "lead": { … } }`
-  (6s timeout, failures are logged and never block the visitor).
+- **Admin alerts (optional, free):** each new lead can notify the admin on any combination of channels via `lib/notify.js` (shared by `server.js` and `worker.js`). Requests time out after 8s; failures are logged and never block the visitor:
+  - **Telegram:** `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID` (instant push on phone/desktop).
+  - **ntfy:** `NTFY_TOPIC` (+ optional `NTFY_URL`, `NTFY_TOKEN`).
+  - **Email via Resend:** `RESEND_API_KEY` + `NOTIFY_EMAIL` (+ optional `NOTIFY_FROM`).
+  - **Generic webhook:** `LEAD_WEBHOOK_URL`, POSTs `{ "type": "lead.created", "dealership": "Anand Hero MotoCorp", "lead": { … } }`.
+  - `GET /api/health` lists the active channels under `notifications.channels`.
 - **WhatsApp fallback:** if `/api/leads` is unreachable (for example on a static-only host), the form success screen offers a pre-filled WhatsApp message instead, so no enquiry is lost.
 
 ### Leads inbox (`/admin.html`)
@@ -157,7 +161,9 @@ Open `http://localhost:8787/admin.html` and paste your `ADMIN_TOKEN`.
   ```
   Then `ADMIN_TOKEN=<that value>` in `.env`. Restart the server after changing it.
 - The token is kept only in the browser tab's `sessionStorage` and sent as `Authorization: Bearer <token>` to `GET /api/admin/leads` and `PATCH /api/admin/leads/:id`. Comparison is timing-safe.
-- The inbox shows stats (total / new / in progress / booked / last 7 days), search, status filter, per-lead tap-to-call and WhatsApp buttons (pre-filled with the lead's name and model), status (`New`, `Contacted`, `Quote shared`, `Booked / Won`, `Lost / Not interested`), internal note, and **Export CSV** of the filtered list. It auto-refreshes every 60s while open.
+- The inbox shows stats (total / new / in progress / booked / last 7 days), search, status filter, per-lead tap-to-call and WhatsApp buttons (pre-filled with the lead's name and model), status (`New`, `Contacted`, `Quote shared`, `Booked / Won`, `Lost / Not interested`), internal note, and **Export CSV** of the filtered list. It auto-refreshes every 20s while open, immediately on focus/visibility change, and shows the unseen count in the tab title.
+- **Browser alerts while the panel is open:** click **Alerts: off → Alerts: on** in the inbox header. A new lead then triggers a short beep, an in-page banner and (if you allow browser notifications) a desktop notification. The preference is remembered in that browser. Works on desktop Chrome/Edge/Firefox; on phones it needs the tab open (and browser permission where supported).
+- **Alerts that reach you when the panel is closed** come from the optional channels above (Telegram / ntfy / email / webhook); configure them as Worker secrets on Cloudflare (see [`DEPLOY-CLOUDFLARE.md`](DEPLOY-CLOUDFLARE.md)) or in `.env` locally.
 - `admin.html` is `noindex, nofollow` and disallowed in `robots.txt`.
 
 > **Privacy:** `data/` is git-ignored and lead data is personal information. Back it up securely, restrict access, and see `privacy.html` (update the policy text to match your actual practices before launch).
@@ -176,9 +182,12 @@ Open `http://localhost:8787/admin.html` and paste your `ADMIN_TOKEN`.
 | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL` | — | Explicit OpenAI-compatible provider (priority 1) |
 | `GOOGLE_API_KEY` | — | Gemini via OpenAI-compatible endpoint (priority 2) |
 | `GROQ_API_KEY` | — | Groq (priority 3) |
-| `LEAD_WEBHOOK_URL` | — | POST target for new-lead notifications |
+| `LEAD_WEBHOOK_URL` | — | Generic JSON POST target for new-lead alerts (Zapier/n8n/CRM) |
+| `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID` | — | Free Telegram alerts for new leads (`TELEGRAM_CHAT_ID` may be comma-separated) |
+| `NTFY_TOPIC`, `NTFY_URL`, `NTFY_TOKEN` | `https://ntfy.sh` | Free ntfy push alerts for new leads |
+| `RESEND_API_KEY`, `NOTIFY_EMAIL`, `NOTIFY_FROM` | `onboarding@resend.dev` sender | Free email alerts for new leads via Resend |
 
-`.env` is read by `server.js` at startup (existing process env vars win). Never commit `.env`; `.env.example` documents everything.
+`.env` is read by `server.js` at startup (existing process env vars win). On Cloudflare the same names are Worker secrets (`npx wrangler secret put <NAME>`). Never commit `.env`; `.env.example` documents everything.
 
 ---
 
@@ -288,13 +297,16 @@ To get full features on a static host, use **Option A** (Cloudflare Workers) ins
 ## Tests
 
 ```powershell
-npm test            # 162 checks against server.js (Node)
-npm run test:cf     # 155 checks against the Cloudflare Worker (wrangler dev --local, temp D1)
+npm test              # 162 checks against server.js (Node)
+npm run test:notify   # 35 unit checks for lib/notify.js (Telegram / ntfy / email / webhook payloads)
+npm run test:cf       # 158 checks against the Cloudflare Worker (wrangler dev --local, temp D1)
 ```
 
 `tools/smoke-test.mjs` spawns its own server on an ephemeral port with a temporary data directory and blank LLM keys (so it never touches `data/leads.json` or uses API credits). It currently runs **162 checks** covering static pages, headers/CSP, clean URLs, 404s, `robots.txt`/`sitemap.xml`/`llms.txt`, `/api/health`, `/api/chat` (offline brain), `/api/leads` validation/honeypot/rate limiting/ID format, persistence, admin auth (401/200/PATCH), webhook behaviour, path-traversal protection and more.
 
-`tools/cloudflare-test.mjs` starts the real Worker runtime locally (`wrangler dev --local`) with a throwaway D1 state directory — no Cloudflare account needed — and runs **155 checks** against the same surface: static pages + `_headers` CSP/cache headers, routing (`/`, `/index.html` redirect, 404 page, `/api/*` 404 JSON, `/admin.html` `noindex`), health, chat, leads validation/honeypot/storage, admin auth/filter/PATCH, and rate limiting.
+`tools/cloudflare-test.mjs` starts the real Worker runtime locally (`wrangler dev --local`) with a throwaway D1 state directory — no Cloudflare account needed — and runs **158 checks** against the same surface: static pages + `_headers` CSP/cache headers, routing (`/`, `/index.html` redirect, 404 page, `/api/*` 404 JSON, `/admin.html` `noindex`), health (incl. notification channels), chat, leads validation/honeypot/storage, admin auth/filter/PATCH, and rate limiting.
+
+`tools/notify-test.mjs` stubs `fetch` and runs **35 checks** on `lib/notify.js`: message formatting (IST time, WhatsApp reply link), channel detection and exact payloads/headers for the generic webhook, Telegram, ntfy and Resend email, plus failure isolation (one failing channel never blocks the others).
 
 ---
 

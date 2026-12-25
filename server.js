@@ -10,6 +10,7 @@
  *                      with the built-in rule-based brain as fallback)
  *  • /api/leads        lead capture → data/leads.json (+ optional webhook)
  *  • /api/admin/leads  token-protected leads inbox for /admin.html
+ *                      (list, PATCH status/notes, DELETE a lead)
  *  • /api/health       health probe
  *
  *  Run:  npm start        (reads .env if present — see .env.example)
@@ -25,6 +26,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { CONFIG, MODELS, normalizeIndianPhone, getModel } from "./public/js/core.js";
 import { respond as brainRespond } from "./public/js/brain.js";
+import { notifyLead, configuredChannels } from "./lib/notify.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const ROOT = path.dirname(__filename);
@@ -102,10 +104,6 @@ const LLM = (() => {
   }
   return { key: "", base: "", model: "", provider: "offline" };
 })();
-
-function webhookUrl() {
-  return String(process.env.LEAD_WEBHOOK_URL || "").trim();
-}
 
 /* ───────────────────────────── constants ───────────────────────────── */
 
@@ -310,25 +308,6 @@ function newLeadId(existing) {
   return `LD-${stamp}-${crypto.randomBytes(4).toString("hex").toUpperCase()}`;
 }
 
-async function notifyWebhook(lead) {
-  const url = webhookUrl();
-  if (!url) return;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "AnandHeroWebsite/1.0" },
-      body: JSON.stringify({ type: "lead.created", dealership: CONFIG.dealership.name, lead }),
-      signal: ctrl.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) log(`Lead webhook responded with ${res.status}`);
-  } catch (err) {
-    log("Lead webhook failed:", err.name === "AbortError" ? "timeout" : err.message);
-  }
-}
-
 /* ───────────────────────────── AI assistant ───────────────────────────── */
 
 function buildSystemPrompt() {
@@ -529,7 +508,8 @@ async function handleCreateLead(req, res) {
       return entry;
     });
     log(`New lead ${lead.id} — ${lead.intent}${lead.model ? ` / ${lead.model}` : ""} (${lead.source})`);
-    notifyWebhook(lead);
+    // Alert the admin on every configured channel (Telegram / ntfy / email / webhook).
+    void notifyLead(process.env, lead);
     return sendJson(res, 201, {
       ok: true,
       id: lead.id,
@@ -621,6 +601,25 @@ async function handleAdminPatch(req, res, id) {
   } catch (err) {
     console.error("Admin update failed:", err);
     return sendJson(res, 500, { ok: false, error: "Could not save the update." });
+  }
+}
+
+async function handleAdminDelete(req, res, id) {
+  const rl = rateLimit("admin", clientIp(req), 120, 60 * 1000);
+  if (!rl.ok) return sendJson(res, 429, { ok: false, error: "Too many requests." }, { "Retry-After": String(rl.retryAfter) });
+  if (!requireAdmin(req, res)) return;
+  try {
+    const removed = await mutateLeads((leads) => {
+      const index = leads.findIndex((l) => l.id === id);
+      if (index === -1) return null;
+      return leads.splice(index, 1)[0];
+    });
+    if (!removed) return sendJson(res, 404, { ok: false, error: "Lead not found." });
+    log(`Lead ${id} deleted by admin`);
+    return sendJson(res, 200, { ok: true, id });
+  } catch (err) {
+    console.error("Admin delete failed:", err);
+    return sendJson(res, 500, { ok: false, error: "Could not delete the lead." });
   }
 }
 
@@ -764,6 +763,7 @@ async function handleApi(req, res, url) {
       time: new Date().toISOString(),
       uptimeSeconds: Math.round(process.uptime()),
       llm: { enabled: LLM.key.length > 0, provider: LLM.provider, model: LLM.key.length > 0 ? LLM.model : null },
+      notifications: { channels: configuredChannels(process.env) },
       leadsFile: path.relative(ROOT, LEADS_FILE).replace(/\\/g, "/"),
       demo: Boolean(CONFIG.demo?.placeholderPhone || CONFIG.demo?.sampleReviews),
     });
@@ -786,14 +786,16 @@ async function handleApi(req, res, url) {
 
   const m = /^\/api\/admin\/leads\/([^/]+)$/.exec(pathname);
   if (m) {
-    if (method !== "PATCH") return sendJson(res, 405, { ok: false, error: "Method not allowed" }, { Allow: "PATCH" });
+    if (method !== "PATCH" && method !== "DELETE") {
+      return sendJson(res, 405, { ok: false, error: "Method not allowed" }, { Allow: "PATCH, DELETE" });
+    }
     let id;
     try {
       id = decodeURIComponent(m[1]);
     } catch {
       return sendJson(res, 400, { ok: false, error: "Bad lead id." });
     }
-    return handleAdminPatch(req, res, id);
+    return method === "DELETE" ? handleAdminDelete(req, res, id) : handleAdminPatch(req, res, id);
   }
 
   return sendJson(res, 404, { ok: false, error: "API route not found." });

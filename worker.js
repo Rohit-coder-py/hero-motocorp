@@ -13,6 +13,7 @@
  *  • POST /api/leads            → lead capture stored in D1 (table auto-created)
  *  • GET  /api/admin/leads      → token-protected leads inbox for /admin.html
  *  • PATCH /api/admin/leads/:id → update lead status / notes
+ *  • DELETE /api/admin/leads/:id → permanently delete a lead
  *  • GET  /api/health           → health probe
  *
  *  Bindings (see wrangler.toml):
@@ -23,7 +24,9 @@
  *    GOOGLE_API_KEY   Gemini via its OpenAI-compatible endpoint
  *    LLM_API_KEY / LLM_BASE_URL / LLM_MODEL   any OpenAI-compatible API
  *    GROQ_API_KEY     Groq
- *    LEAD_WEBHOOK_URL optional new-lead notification webhook
+ *    Lead alerts (all optional): LEAD_WEBHOOK_URL, TELEGRAM_BOT_TOKEN +
+ *    TELEGRAM_CHAT_ID, NTFY_TOPIC (+ NTFY_URL / NTFY_TOKEN), RESEND_API_KEY +
+ *    NOTIFY_EMAIL (+ NOTIFY_FROM) — see lib/notify.js
  *
  *  Local server (no Cloudflare account needed):  npm start  → server.js
  *  Local Worker emulation:                       npm run cf:dev
@@ -31,6 +34,7 @@
  */
 import { CONFIG, MODELS, normalizeIndianPhone, getModel } from "./public/js/core.js";
 import { respond as brainRespond } from "./public/js/brain.js";
+import { notifyLead, configuredChannels } from "./lib/notify.js";
 
 const SERVICE = "anand-hero-hansdiha";
 const STARTED_AT = Date.now();
@@ -277,25 +281,6 @@ async function insertLead(env, entry) {
   throw lastErr || new Error("Could not generate a unique lead id.");
 }
 
-async function notifyWebhook(env, lead) {
-  const url = String(env?.LEAD_WEBHOOK_URL || "").trim();
-  if (!url) return;
-  try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": "AnandHeroWebsite/1.0" },
-      body: JSON.stringify({ type: "lead.created", dealership: CONFIG.dealership.name, lead }),
-      signal: ctrl.signal,
-    });
-    clearTimeout(timer);
-    if (!res.ok) log(`Lead webhook responded with ${res.status}`);
-  } catch (err) {
-    log("Lead webhook failed:", err?.name === "AbortError" ? "timeout" : err?.message);
-  }
-}
-
 /* ───────────────────────────── AI assistant ───────────────────────────── */
 
 function buildSystemPrompt() {
@@ -498,8 +483,10 @@ async function handleCreateLead(request, env, ctx) {
       page,
     });
     log(`New lead ${lead.id} — ${lead.intent}${lead.model ? ` / ${lead.model}` : ""} (${lead.source})`);
-    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(notifyWebhook(env, lead));
-    else notifyWebhook(env, lead);
+    // Alert the admin on every configured channel (Telegram / ntfy / email / webhook).
+    const alert = notifyLead(env, lead);
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(alert);
+    else await alert;
     return json(
       {
         ok: true,
@@ -655,6 +642,25 @@ async function handleAdminPatch(request, env, id) {
   }
 }
 
+async function handleAdminDelete(request, env, id) {
+  const rl = rateLimit("admin", clientIp(request), 120, 60 * 1000);
+  if (!rl.ok) return json({ ok: false, error: "Too many requests." }, 429, { "Retry-After": String(rl.retryAfter) });
+  const denied = await guardAdmin(request, env);
+  if (denied) return denied;
+
+  try {
+    await ensureSchema(env);
+    const existing = await env.DB.prepare("SELECT id FROM leads WHERE id = ?").bind(id).first();
+    if (!existing) return json({ ok: false, error: "Lead not found." }, 404);
+    await env.DB.prepare("DELETE FROM leads WHERE id = ?").bind(id).run();
+    log(`Lead ${id} deleted by admin`);
+    return json({ ok: true, id });
+  } catch (err) {
+    console.error("Admin delete failed:", err);
+    return json({ ok: false, error: "Could not delete the lead." }, 500);
+  }
+}
+
 /* ───────────────────────────── router ───────────────────────────── */
 
 async function handleApi(request, env, url, ctx) {
@@ -675,6 +681,7 @@ async function handleApi(request, env, url, ctx) {
         uptimeSeconds: Math.round((Date.now() - STARTED_AT) / 1000),
         llm: { enabled: llm.key.length > 0, provider: llm.provider, model: llm.key.length > 0 ? llm.model : null },
         storage: { driver: "d1", bound: Boolean(env?.DB) },
+        notifications: { channels: configuredChannels(env) },
         admin: { configured: Boolean(adminToken(env)) },
         demo: Boolean(CONFIG.demo?.placeholderPhone || CONFIG.demo?.sampleReviews),
       },
@@ -701,14 +708,16 @@ async function handleApi(request, env, url, ctx) {
 
   const m = /^\/api\/admin\/leads\/([^/]+)$/.exec(pathname);
   if (m) {
-    if (method !== "PATCH") return json({ ok: false, error: "Method not allowed" }, 405, { Allow: "PATCH" });
+    if (method !== "PATCH" && method !== "DELETE") {
+      return json({ ok: false, error: "Method not allowed" }, 405, { Allow: "PATCH, DELETE" });
+    }
     let id;
     try {
       id = decodeURIComponent(m[1]);
     } catch {
       return json({ ok: false, error: "Bad lead id." }, 400);
     }
-    return handleAdminPatch(request, env, id);
+    return method === "DELETE" ? handleAdminDelete(request, env, id) : handleAdminPatch(request, env, id);
   }
 
   return json({ ok: false, error: "API route not found." }, 404);

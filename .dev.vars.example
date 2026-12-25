@@ -14,5 +14,17 @@ ADMIN_TOKEN=local-dev-admin-token-change-me
 # LLM_MODEL=gpt-4o-mini
 # GROQ_API_KEY=
 
-# Optional — new-lead notification webhook:
+# Optional new-lead alerts (every channel works on its own):
+# Generic JSON webhook (Zapier / n8n / CRM):
 # LEAD_WEBHOOK_URL=
+# Telegram bot — free instant phone/desktop push:
+# TELEGRAM_BOT_TOKEN=
+# TELEGRAM_CHAT_ID=
+# ntfy push app — free:
+# NTFY_TOPIC=
+# NTFY_URL=https://ntfy.sh
+# NTFY_TOKEN=
+# Email via Resend — free tier:
+# RESEND_API_KEY=
+# NOTIFY_EMAIL=
+# NOTIFY_FROM=
